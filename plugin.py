@@ -2,7 +2,7 @@ import os
 from qgis.PyQt.QtGui import QIcon
 try:
     from qgis.PyQt.QtWidgets import QAction
-except ImportError:  # Qt6
+except ImportError:  # Qt6 (QGIS 4)
     from qgis.PyQt.QtGui import QAction
 
 from .dialog import CleanerDialog
@@ -22,8 +22,16 @@ class TopoCleaner:
         self.iface.addToolBarIcon(self.action)
 
     def unload(self):
-        self.iface.removePluginVectorMenu("&Topo Cleaner", self.action)
-        self.iface.removeToolBarIcon(self.action)
+        if self.dlg is not None:
+            try:
+                self.dlg.close()
+            except Exception:
+                pass
+            self.dlg = None
+        if self.action is not None:
+            self.iface.removePluginVectorMenu("&Topo Cleaner", self.action)
+            self.iface.removeToolBarIcon(self.action)
+            self.action = None
 
     def run(self):
         self.dlg = CleanerDialog(self.iface)
