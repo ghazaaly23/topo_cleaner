@@ -33,7 +33,7 @@ TIP_ROLE = qenum(Qt, "ItemDataRole", "ToolTipRole")
 BACK_ROLE = qenum(Qt, "ItemDataRole", "BackgroundRole")
 
 AUTHOR = "Mustafa Elghazaly"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 LABELS = {"CHANGE": "Will change", "NO_CHANGE": "No change", "SKIPPED": "Skipped"}
 
@@ -118,10 +118,16 @@ class CleanerDialog(QDialog):
         f1.addRow(self.src_info)
         lv.addWidget(c1)
 
-        c2, f2 = self._card(2, "Parameters")
-        self.sp_buf = self._spin(0.005, 6)
-        self.sp_tol = self._spin(0.002, 6)
-        self.sp_chg = self._spin(5.0, 2, 0.0, 100.0)
+        c2, f2 = self._card(2, "Parameters", ("Reset to defaults", self.reset_defaults))
+        self.sp_buf = self._spin(engine.DEFAULT_BUFFER, 6)
+        self.sp_tol = self._spin(engine.DEFAULT_TOLERANCE, 6)
+        self.sp_chg = self._spin(engine.DEFAULT_MAX_CHANGE_PCT, 2, 0.0, 100.0)
+        self.sp_buf.setToolTip("Default %g. Every feature within this distance is "
+                               "treated as a neighbour." % engine.DEFAULT_BUFFER)
+        self.sp_tol.setToolTip("Default %g. How far a vertex may move to land on a "
+                               "neighbour's vertex." % engine.DEFAULT_TOLERANCE)
+        self.sp_chg.setToolTip("Default %g%%. A feature whose area or length would change "
+                               "more than this is left alone." % engine.DEFAULT_MAX_CHANGE_PCT)
         f2.addRow(self._lbl("Neighbour buffer (CRS units)"), self.sp_buf)
         f2.addRow(self._lbl("Snap tolerance (CRS units)"), self.sp_tol)
         f2.addRow(self._lbl("Max change per feature (%)"), self.sp_chg)
@@ -389,7 +395,7 @@ class CleanerDialog(QDialog):
         lay.addLayout(auth)
         return h
 
-    def _card(self, number, title):
+    def _card(self, number, title, action=None):
         frame = QFrame()
         frame.setObjectName("card")
         lay = QVBoxLayout(frame)
@@ -406,6 +412,14 @@ class CleanerDialog(QDialog):
         head.addWidget(badge)
         head.addWidget(t)
         head.addStretch()
+        if action is not None:
+            label, slot = action
+            btn = QPushButton(label)
+            btn.setObjectName("flat")
+            btn.setCursor(HAND)
+            btn.setToolTip("Back to the values a fresh install starts with.")
+            btn.clicked.connect(slot)
+            head.addWidget(btn)
         lay.addLayout(head)
         form = QFormLayout()
         form.setRowWrapPolicy(WRAP_ALL)
@@ -445,6 +459,17 @@ class CleanerDialog(QDialog):
         s.setSingleStep(10 ** -(dec - 1) if dec > 1 else 1)
         s.setValue(val)
         return s
+
+    def reset_defaults(self):
+        """Put the three parameters back to the values a fresh install uses."""
+        for spin, value in ((self.sp_buf, engine.DEFAULT_BUFFER),
+                            (self.sp_tol, engine.DEFAULT_TOLERANCE),
+                            (self.sp_chg, engine.DEFAULT_MAX_CHANGE_PCT)):
+            spin.setValue(value)
+        self.status.setText(
+            "Parameters reset to defaults: neighbour buffer %g, snap tolerance %g, "
+            "max change %g%%." % (engine.DEFAULT_BUFFER, engine.DEFAULT_TOLERANCE,
+                                  engine.DEFAULT_MAX_CHANGE_PCT))
 
     def _set_stats(self, total="–", change="–", clean="–", skip="–"):
         self.st_total.setText(str(total))
