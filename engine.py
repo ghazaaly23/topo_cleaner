@@ -16,7 +16,7 @@ from qgis.core import (
     QgsVectorLayer, QgsWkbTypes,
 )
 
-from .compat import LINE, POINT, POLYGON, text_field
+from .compat import LINE, POINT, POLYGON, attr_path, text_field
 from .snapcore import snap_ring
 
 BUFFER_SEGMENTS = 8  # same default as ST_Buffer
@@ -258,6 +258,22 @@ def _build_backup_layer(layer, ids, with_attrs):
     return mem
 
 
+def _writer_ok_code():
+    """Success code of QgsVectorFileWriter.writeAsVectorFormatV3.
+
+    QGIS 3 spells it QgsVectorFileWriter.NoError; QGIS 4 moved it into an enum.
+    Look each up by name so neither build fails at import or at write time.
+    """
+    from qgis.core import Qgis, QgsVectorFileWriter
+
+    for value in (getattr(QgsVectorFileWriter, "NoError", None),
+                  attr_path(Qgis, "FileWriterError.NoError"),
+                  attr_path(Qgis, "VectorFileWriterResult.NoError")):
+        if value is not None:
+            return value
+    return 0
+
+
 def _write_backup_file(mem, path):
     from qgis.core import QgsVectorFileWriter, QgsCoordinateTransformContext
     opts = QgsVectorFileWriter.SaveVectorOptions()
@@ -266,7 +282,7 @@ def _write_backup_file(mem, path):
     res = QgsVectorFileWriter.writeAsVectorFormatV3(
         mem, path, QgsCoordinateTransformContext(), opts)
     code, msg = res[0], res[1]
-    if code != QgsVectorFileWriter.NoError:
+    if code != _writer_ok_code():
         raise RuntimeError(f"Backup write failed (code {code}): {msg}")
     if not os.path.exists(path):
         raise RuntimeError(f"File was not created: {path}")
