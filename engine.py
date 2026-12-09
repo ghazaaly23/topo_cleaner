@@ -13,27 +13,17 @@ import time
 
 from qgis.core import (
     QgsFeature, QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsProject,
-    QgsVectorLayer, QgsWkbTypes,
+    QgsVectorLayer,
 )
 
-from .compat import LINE, POINT, POLYGON, attr_path, text_field
+from .compat import LINE, POINT, POLYGON, is_multi, text_field, wkb_name, write_vector_file
 from .snapcore import snap_ring
 
 BUFFER_SEGMENTS = 8  # same default as ST_Buffer
 
-# Defaults a fresh install opens with, in CRS units (metres on a projected
-# layer). They are sized for ordinary digitising slivers: a 0.5 m snap radius
-# closes boundaries drawn up to about 0.35 m apart and leaves anything wider
-# alone, and the 1.0 m neighbour buffer finds those neighbours with margin.
-# The dialog shows these values and can reset back to them.
-DEFAULT_BUFFER = 1.0
-DEFAULT_TOLERANCE = 0.5
-DEFAULT_MAX_CHANGE_PCT = 5.0
-
 
 class Params:
-    def __init__(self, buffer=DEFAULT_BUFFER, tolerance=DEFAULT_TOLERANCE,
-                 max_change_pct=DEFAULT_MAX_CHANGE_PCT, mode="all"):
+    def __init__(self, buffer=0.005, tolerance=0.002, max_change_pct=5.0, mode="all"):
         self.buffer = buffer
         self.tolerance = tolerance
         self.max_change_pct = max_change_pct
@@ -89,7 +79,7 @@ def extract_type(geom, gtype):
 
 
 def match_layer_multiplicity(geom, layer):
-    layer_multi = QgsWkbTypes.isMultiType(layer.wkbType())
+    layer_multi = is_multi(layer.wkbType())
     if layer_multi and not geom.isMultipart():
         geom.convertToMultiType()
     elif not layer_multi and geom.isMultipart():
@@ -176,7 +166,7 @@ def compute(layer, p, progress=None):
             item["note"] = "empty result - original kept"
             continue
         result = match_layer_multiplicity(result, layer)
-        if result.isMultipart() != QgsWkbTypes.isMultiType(layer.wkbType()):
+        if result.isMultipart() != is_multi(layer.wkbType()):
             item["note"] = "result is multipart but layer is single-part - original kept"
             continue
         old = measure(geom, gtype)
@@ -207,7 +197,7 @@ def actionable(items):
 
 # ------------------------------------------------------------------ output
 def _memory_clone(layer, name, extra_orig_fid=False):
-    uri = f"{QgsWkbTypes.displayString(layer.wkbType())}?crs={layer.crs().authid()}"
+    uri = f"{wkb_name(layer.wkbType())}?crs={layer.crs().authid()}"
     mem = QgsVectorLayer(uri, name, "memory")
     fields = layer.fields().toList()
     if extra_orig_fid:
@@ -218,8 +208,7 @@ def _memory_clone(layer, name, extra_orig_fid=False):
 
 
 def _save_gpkg(mem, path):
-    import processing
-    processing.run("native:savefeatures", {"INPUT": mem, "OUTPUT": path})
+    write_vector_file(mem, path)
     if not os.path.exists(path):
         raise RuntimeError(f"File was not created: {path}")
 
@@ -230,7 +219,7 @@ def _safe_name(layer):
 
 def _build_backup_layer(layer, ids, with_attrs):
     """Memory layer holding the original geometries (+ attributes if with_attrs)."""
-    uri = f"{QgsWkbTypes.displayString(layer.wkbType())}?crs={layer.crs().authid()}"
+    uri = f"{wkb_name(layer.wkbType())}?crs={layer.crs().authid()}"
     mem = QgsVectorLayer(uri, "backup", "memory")
     fields = []
     if with_attrs:
@@ -258,32 +247,8 @@ def _build_backup_layer(layer, ids, with_attrs):
     return mem
 
 
-def _writer_ok_code():
-    """Success code of QgsVectorFileWriter.writeAsVectorFormatV3.
-
-    QGIS 3 spells it QgsVectorFileWriter.NoError; QGIS 4 moved it into an enum.
-    Look each up by name so neither build fails at import or at write time.
-    """
-    from qgis.core import Qgis, QgsVectorFileWriter
-
-    for value in (getattr(QgsVectorFileWriter, "NoError", None),
-                  attr_path(Qgis, "FileWriterError.NoError"),
-                  attr_path(Qgis, "VectorFileWriterResult.NoError")):
-        if value is not None:
-            return value
-    return 0
-
-
 def _write_backup_file(mem, path):
-    from qgis.core import QgsVectorFileWriter, QgsCoordinateTransformContext
-    opts = QgsVectorFileWriter.SaveVectorOptions()
-    opts.driverName = "GPKG"
-    opts.fileEncoding = "UTF-8"
-    res = QgsVectorFileWriter.writeAsVectorFormatV3(
-        mem, path, QgsCoordinateTransformContext(), opts)
-    code, msg = res[0], res[1]
-    if code != _writer_ok_code():
-        raise RuntimeError(f"Backup write failed (code {code}): {msg}")
+    write_vector_file(mem, path)
     if not os.path.exists(path):
         raise RuntimeError(f"File was not created: {path}")
 
