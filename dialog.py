@@ -33,7 +33,7 @@ TIP_ROLE = qenum(Qt, "ItemDataRole", "ToolTipRole")
 BACK_ROLE = qenum(Qt, "ItemDataRole", "BackgroundRole")
 
 AUTHOR = "Mustafa Elghazaly"
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 LABELS = {"CHANGE": "Will change", "NO_CHANGE": "No change", "SKIPPED": "Skipped"}
 
