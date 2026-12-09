@@ -21,9 +21,19 @@ from .snapcore import snap_ring
 
 BUFFER_SEGMENTS = 8  # same default as ST_Buffer
 
+# Defaults a fresh install opens with, in CRS units (metres on a projected
+# layer). They are sized for ordinary digitising slivers: a 0.5 m snap radius
+# closes boundaries drawn up to about 0.35 m apart and leaves anything wider
+# alone, and the 1.0 m neighbour buffer finds those neighbours with margin.
+# The dialog shows these values and can reset back to them.
+DEFAULT_BUFFER = 1.0
+DEFAULT_TOLERANCE = 0.5
+DEFAULT_MAX_CHANGE_PCT = 5.0
+
 
 class Params:
-    def __init__(self, buffer=0.005, tolerance=0.002, max_change_pct=5.0, mode="all"):
+    def __init__(self, buffer=DEFAULT_BUFFER, tolerance=DEFAULT_TOLERANCE,
+                 max_change_pct=DEFAULT_MAX_CHANGE_PCT, mode="all"):
         self.buffer = buffer
         self.tolerance = tolerance
         self.max_change_pct = max_change_pct
