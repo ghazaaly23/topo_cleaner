@@ -472,12 +472,21 @@ def qcolor(name: str):
 
 
 def _font_weight(bold: bool):
+    """Weight for the running Qt: QFont.Weight in Qt6, flat members in Qt5.
+
+    Both are looked up by name; naming either one directly breaks the other.
+    """
     from qgis.PyQt.QtGui import QFont
 
+    name = "DemiBold" if bold else "Normal"
     group = getattr(QFont, "Weight", None)
-    if group is not None:
-        return group.DemiBold if bold else group.Normal
-    return QFont.DemiBold if bold else QFont.Normal  # pragma: no cover - Qt5
+    weight = getattr(group, name, None) if group is not None else None
+    if weight is not None:
+        return weight
+    legacy = getattr(QFont, name, None)
+    if legacy is not None:
+        return legacy
+    return 63 if bold else 50  # numeric fallback, same values as QFont
 
 
 def font(role: str = "body", bold: bool = False):
